@@ -1,8 +1,9 @@
 import math
 from collections import Counter, defaultdict
 from collections.abc import Mapping, Sequence
+from itertools import product
 
-from kax.seam import Capacity, Kappa, Term, nf, v_in, v_out
+from kax.seam import Capacity, Join, Kappa, Term, nf, v_in, v_out
 
 
 def nf_multiset(multiset: Mapping[Term, int]) -> Counter:
@@ -70,3 +71,62 @@ def binding_gain(
     if not can_bind(donor, acceptor, tau_bind):
         return -math.inf
     return affinity(donor, acceptor, weights, gamma)
+
+
+def phase1_seam_formation(
+    multiset: Mapping[Term, int],
+    weights: Sequence[float],
+    gamma: float = 0.0,
+    tau_bind: int = 1,
+    theta: float = 0.0,
+) -> tuple[Counter, float]:
+    state = nf_multiset(multiset)
+    if not state:
+        raise ValueError("phase 1 requires a non-empty state")
+    support = list(state)
+    seams = [
+        nf(Join(donor, acceptor))
+        for donor, acceptor in product(support, repeat=2)
+        if binding_gain(donor, acceptor, weights, gamma, tau_bind) > theta
+    ]
+    active_pairs = sum(
+        state[donor] * state[acceptor]
+        for donor, acceptor in product(support, repeat=2)
+        if binding_gain(donor, acceptor, weights, gamma, tau_bind) > theta
+    )
+    total = sum(state.values())
+    inertness = 1.0 - active_pairs / total**2
+    return nf_multiset(state + Counter(seams)), inertness
+
+
+def phase2_catalytic_cleavage(
+    knot: Term,
+    reagent: Term,
+    weights: Sequence[float],
+    gamma: float = 0.0,
+    tau_bind: int = 1,
+    theta_cleave: float = 0.0,
+) -> tuple[Term, Term] | None:
+    if theta_cleave < 0:
+        raise ValueError(f"theta_cleave must be non-negative, got {theta_cleave}")
+    match knot:
+        case Kappa(1, Join(left, right)):
+            pass
+        case _:
+            raise ValueError("knot must be a single-copy Kappa over a Join")
+    base = affinity(left, right, weights, gamma)
+    margin_left = affinity(left, reagent, weights, gamma) - base
+    margin_right = affinity(reagent, right, weights, gamma) - base
+    if (
+        can_bind(left, reagent, tau_bind)
+        and margin_left >= margin_right
+        and margin_left > theta_cleave
+    ):
+        return nf(Join(left, reagent)), right
+    if (
+        can_bind(reagent, right, tau_bind)
+        and margin_right > margin_left
+        and margin_right > theta_cleave
+    ):
+        return nf(Join(reagent, right)), left
+    return None
