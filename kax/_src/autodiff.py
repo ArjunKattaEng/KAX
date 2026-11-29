@@ -41,6 +41,10 @@ def _vjp_sqrt(g: Tracer, a: Tracer) -> tuple[Tracer, ...]:
     return (g / (2.0 * a.sqrt()),)
 
 
+def _vjp_exp(g: Tracer, a: Tracer) -> tuple[Tracer, ...]:
+    return (g * a.exp(),)
+
+
 def _vjp_zero(g: Tracer, a: Tracer) -> tuple[Tracer, ...]:
     return (a.zeros_like(),)
 
@@ -67,6 +71,7 @@ VJP_RULES: dict[str, Callable[..., tuple[Tracer, ...]]] = {
     "sin": _vjp_sin,
     "cos": _vjp_cos,
     "sqrt": _vjp_sqrt,
+    "exp": _vjp_exp,
     "ones_like": _vjp_zero,
     "zeros_like": _vjp_zero,
     "dot": _vjp_dot,
