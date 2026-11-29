@@ -4,7 +4,7 @@ import kax
 
 
 def test_version_is_exposed():
-    assert kax.__version__ == "0.1.0"
+    assert kax.__version__ == "0.0.2"
 
 
 def test_every_exported_name_resolves():

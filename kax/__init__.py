@@ -1,4 +1,4 @@
-__version__ = "0.1.0"
+__version__ = "0.0.2"
 
 from kax._src.autodiff import grad_kaxpr, riemannian_grad
 from kax._src.batching import vmap, vmap_kaxpr
