@@ -1,4 +1,5 @@
 from dataclasses import dataclass
+
 import numpy as np
 
 
@@ -9,20 +10,22 @@ class Eqn:
     out: str
     val: object = None
 
+
 @dataclass(frozen=True)
 class KaxPR:
     in_var: str
     eqns: tuple
     out_var: str
 
+
 class Tape:
     def __init__(self):
         self.eqns = []
-        self._id = 0
+        self._counter = 0
 
     def var(self):
-        name = f"v{self._id}"
-        self._id += 1
+        name = f"v{self._counter}"
+        self._counter += 1
         return name
 
     def push(self, op, *inputs, val=None):
@@ -31,7 +34,31 @@ class Tape:
         return out
 
 
+def _transpose(a):
+    return np.swapaxes(a, -1, -2) if np.ndim(a) >= 2 else a
+
+
+PRIMITIVES = {
+    "add": np.add,
+    "sub": np.subtract,
+    "mul": np.multiply,
+    "div": np.divide,
+    "neg": np.negative,
+    "sum": np.sum,
+    "sin": np.sin,
+    "cos": np.cos,
+    "sqrt": np.sqrt,
+    "ones_like": np.ones_like,
+    "zeros_like": np.zeros_like,
+    "dot": np.dot,
+    "matmul": np.matmul,
+    "transpose": _transpose,
+}
+
+
 class Tracer:
+    __array_ufunc__ = None
+
     def __init__(self, var, tape):
         self.var = var
         self.tape = tape
@@ -41,53 +68,88 @@ class Tracer:
             return other
         return Tracer(self.tape.push("const", val=np.asarray(other, float)), self.tape)
 
-    def _binop(self, op, other, reverse=False):
+    def _binary(self, op, other, reverse=False):
         other = self._lift(other)
         lhs, rhs = (other.var, self.var) if reverse else (self.var, other.var)
         return Tracer(self.tape.push(op, lhs, rhs), self.tape)
 
-    def _unop(self, op):
+    def _unary(self, op):
         return Tracer(self.tape.push(op, self.var), self.tape)
 
-    __add__ = lambda self, other: self._binop("add", other)
-    __radd__ = lambda self, other: self._binop("add", other, reverse=True)
-    __sub__ = lambda self, other: self._binop("sub", other)
-    __rsub__ = lambda self, other: self._binop("sub", other, reverse=True)
-    __mul__ = lambda self, other: self._binop("mul", other)
-    __rmul__ = lambda self, other: self._binop("mul", other, reverse=True)
-    __neg__ = lambda self: self._unop("neg")
-    sum = lambda self: self._unop("sum")
-    sin = lambda self: self._unop("sin")
-    cos = lambda self: self._unop("cos")
-    ones_like = lambda self: self._unop("ones_like")
-    zeros_like = lambda self: self._unop("zeros_like")
-    dot = lambda self, other: self._binop("dot", other)
+    def __add__(self, other):
+        return self._binary("add", other)
 
+    def __radd__(self, other):
+        return self._binary("add", other, reverse=True)
 
-PRIMITIVES = {
-    "add": lambda a, b: a + b,
-    "sub": lambda a, b: a - b,
-    "mul": lambda a, b: a * b,
-    "neg": lambda a: -a,
-    "sum": np.sum,
-    "sin": np.sin,
-    "cos": np.cos,
-    "ones_like": np.ones_like,
-    "zeros_like": np.zeros_like,
-    "dot": np.dot,
-}
+    def __sub__(self, other):
+        return self._binary("sub", other)
+
+    def __rsub__(self, other):
+        return self._binary("sub", other, reverse=True)
+
+    def __mul__(self, other):
+        return self._binary("mul", other)
+
+    def __rmul__(self, other):
+        return self._binary("mul", other, reverse=True)
+
+    def __truediv__(self, other):
+        return self._binary("div", other)
+
+    def __rtruediv__(self, other):
+        return self._binary("div", other, reverse=True)
+
+    def __matmul__(self, other):
+        return self._binary("matmul", other)
+
+    def __rmatmul__(self, other):
+        return self._binary("matmul", other, reverse=True)
+
+    def __neg__(self):
+        return self._unary("neg")
+
+    @property
+    def T(self):
+        return self._unary("transpose")
+
+    def dot(self, other):
+        return self._binary("dot", other)
+
+    def sum(self):
+        return self._unary("sum")
+
+    def sin(self):
+        return self._unary("sin")
+
+    def cos(self):
+        return self._unary("cos")
+
+    def sqrt(self):
+        return self._unary("sqrt")
+
+    def ones_like(self):
+        return self._unary("ones_like")
+
+    def zeros_like(self):
+        return self._unary("zeros_like")
+
 
 VJP_RULES = {
     "add": lambda g, a, b: (g, g),
     "sub": lambda g, a, b: (g, -g),
     "mul": lambda g, a, b: (g * b, g * a),
+    "div": lambda g, a, b: (g / b, -g * a / (b * b)),
     "neg": lambda g, a: (-g,),
     "sum": lambda g, a: (g * a.ones_like(),),
     "sin": lambda g, a: (g * a.cos(),),
     "cos": lambda g, a: (-g * a.sin(),),
+    "sqrt": lambda g, a: (g / (2.0 * a.sqrt()),),
     "ones_like": lambda g, a: (a.zeros_like(),),
     "zeros_like": lambda g, a: (a.zeros_like(),),
     "dot": lambda g, a, b: (g * b, g * a),
+    "matmul": lambda g, a, b: (g @ b.T, a.T @ g),
+    "transpose": lambda g, a: (g.T,),
 }
 
 MANIFOLDS = {
@@ -105,14 +167,16 @@ def trace(fn):
     return KaxPR(in_var, tuple(tape.eqns), out.var)
 
 
+def _apply(eqn, args):
+    if eqn.op == "const":
+        return eqn.val
+    return PRIMITIVES[eqn.op](*args)
+
+
 def eval_kaxpr(kaxpr, x):
     env = {kaxpr.in_var: np.asarray(x, float)}
     for eqn in kaxpr.eqns:
-        if eqn.op == "const":
-            env[eqn.out] = eqn.val
-        else:
-            args = [env[v] for v in eqn.inputs]
-            env[eqn.out] = PRIMITIVES[eqn.op](*args)
+        env[eqn.out] = _apply(eqn, [env[v] for v in eqn.inputs])
     return env[kaxpr.out_var]
 
 
@@ -124,7 +188,7 @@ def inline_kaxpr(kaxpr, x_tracer):
             env[eqn.out] = Tracer(tape.push("const", val=eqn.val), tape)
         else:
             in_vars = [env[v].var for v in eqn.inputs]
-            env[eqn.out] = Tracer(tape.push(eqn.op, *in_vars), tape)
+            env[eqn.out] = Tracer(tape.push(eqn.op, *in_vars, val=eqn.val), tape)
     return env
 
 
@@ -150,13 +214,15 @@ def grad_kaxpr(kaxpr, manifold="euclidean"):
     return trace(grad_program)
 
 
+def make_callable(kaxpr):
+    def call(x):
+        if isinstance(x, Tracer):
+            return inline_kaxpr(kaxpr, x)[kaxpr.out_var]
+        return eval_kaxpr(kaxpr, x)
+
+    return call
+
+
 def riemannian_grad(fn, manifold="sphere"):
     fwd_ir = trace(fn)
-    bwd_ir = grad_kaxpr(fwd_ir, manifold=manifold)
-
-    def wrapped(x):
-        if isinstance(x, Tracer):
-            return inline_kaxpr(bwd_ir, x)[bwd_ir.out_var]
-        return eval_kaxpr(bwd_ir, x)
-
-    return wrapped
+    return make_callable(grad_kaxpr(fwd_ir, manifold=manifold))
