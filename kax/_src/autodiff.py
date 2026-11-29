@@ -105,3 +105,7 @@ def riemannian_grad(
 ) -> Callable[[Any], Any]:
     fwd_ir = trace(fn)
     return make_callable(grad_kaxpr(fwd_ir, manifold=manifold))
+
+
+def grad(fn: Callable[[Tracer], Any]) -> Callable[[Any], Any]:
+    return riemannian_grad(fn, manifold="euclidean")

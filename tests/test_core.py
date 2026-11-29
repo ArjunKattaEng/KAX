@@ -1,6 +1,6 @@
 import numpy as np
 
-from kax import eval_kaxpr, riemannian_grad, trace
+from kax import eval_kaxpr, grad, riemannian_grad, trace
 
 
 def finite_difference_gradient(fn, x, eps=1e-6):
@@ -32,6 +32,12 @@ def test_div_and_sqrt_evaluate_like_numpy():
     ir = trace(lambda x: (x / 2.0).sqrt())
     x = np.array([4.0, 9.0])
     assert np.allclose(eval_kaxpr(ir, x), np.sqrt(x / 2.0))
+
+
+def test_grad_is_euclidean_riemannian_grad():
+    loss = lambda x: (x * x * x).sum()
+    x = np.array([2.0, -3.0])
+    assert np.allclose(grad(loss)(x), 3.0 * x * x)
 
 
 def test_integer_power_gradient_matches_closed_form():
