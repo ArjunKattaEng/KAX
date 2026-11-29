@@ -1,8 +1,8 @@
 # Changelog
 
-## 0.1.0
+## Unreleased
 
-First public release.
+Pre-release development of the first usable version.
 
 - Immutable SSA IR with `trace`, `eval_kaxpr` and `KaxPR`.
 - IR-to-IR reverse mode: `grad_kaxpr` and `riemannian_grad`, composable with itself for higher-order derivatives.
