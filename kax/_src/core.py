@@ -2,10 +2,13 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass
+from functools import reduce
 from typing import Any, TypeAlias
 
 import numpy as np
 from numpy.typing import NDArray
+
+from kax.seam import Species, Term, join
 
 Array: TypeAlias = NDArray[np.float64]
 Primitive: TypeAlias = Callable[..., Any]
@@ -26,20 +29,59 @@ class KaxPR:
     out_var: str
 
 
+def equation_label(op: str, val: Any) -> str:
+    if op == "const":
+        value = np.asarray(val, float)
+        return f"const:{value.shape}:{value.tobytes()!r}"
+    if op == "vmap":
+        return f"vmap:{id(val)}"
+    return op
+
+
+def lift_equation(op: str, inputs: tuple[str, ...], val: Any, terms: dict[str, Term]) -> Term:
+    head = Species(equation_label(op, val), (1,), (1,))
+    if not inputs:
+        return head
+    operand = reduce(join, (terms[var] for var in inputs))
+    return join(head, operand)
+
+
 class Tape:
     def __init__(self) -> None:
         self.eqns: list[Eqn] = []
         self._counter = 0
+        self._terms: dict[str, Term] = {}
+        self._equations: dict[Term, Eqn] = {}
 
     def var(self) -> str:
         name = f"v{self._counter}"
         self._counter += 1
         return name
 
+    def new_input(self) -> str:
+        name = self.var()
+        self._terms[name] = Species("input", (1,), (1,))
+        return name
+
     def push(self, op: str, *inputs: str, val: Any = None) -> str:
+        term = lift_equation(op, inputs, val, self._terms)
+        twin = self._equations.get(term)
+        if twin is not None and _same_equation(twin, op, inputs, val):
+            return twin.out
         out = self.var()
-        self.eqns.append(Eqn(op, inputs, out, val))
+        eqn = Eqn(op, inputs, out, val)
+        self.eqns.append(eqn)
+        self._terms[out] = term
+        self._equations.setdefault(term, eqn)
         return out
+
+
+def _same_equation(eqn: Eqn, op: str, inputs: tuple[str, ...], val: Any) -> bool:
+    return (
+        eqn.op == op
+        and eqn.inputs == inputs
+        and equation_label(eqn.op, eqn.val) == equation_label(op, val)
+    )
 
 
 def _transpose(a: Array) -> Array:
@@ -167,7 +209,7 @@ def trace(fn: Callable[[Tracer], Any]) -> KaxPR:
     if not callable(fn):
         raise TypeError(f"trace expects a callable, got {type(fn).__name__}")
     tape = Tape()
-    in_var = tape.var()
+    in_var = tape.new_input()
     out = fn(Tracer(in_var, tape))
     if not isinstance(out, Tracer):
         out = Tracer(tape.push("const", val=np.asarray(out, float)), tape)

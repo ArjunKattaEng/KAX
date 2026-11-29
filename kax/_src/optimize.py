@@ -1,30 +1,13 @@
-from functools import reduce
 from typing import Any
 
-import numpy as np
-
-from kax._src.core import Eqn, KaxPR
-from kax.seam import Species, Term, join, nf
-
-
-def _label(eqn: Eqn) -> str:
-    if eqn.op == "const":
-        value = np.asarray(eqn.val, float)
-        return f"const:{value.shape}:{value.tobytes()!r}"
-    if eqn.op == "vmap":
-        return f"vmap:{id(eqn.val)}"
-    return eqn.op
+from kax._src.core import Eqn, KaxPR, equation_label, lift_equation
+from kax.seam import Species, Term, nf
 
 
 def lift_terms(kaxpr: KaxPR) -> dict[str, Term]:
     terms: dict[str, Term] = {kaxpr.in_var: Species("input", (1,), (1,))}
     for eqn in kaxpr.eqns:
-        head = Species(_label(eqn), (1,), (1,))
-        if eqn.inputs:
-            operand = reduce(join, (terms[var] for var in eqn.inputs))
-            terms[eqn.out] = join(head, operand)
-        else:
-            terms[eqn.out] = head
+        terms[eqn.out] = lift_equation(eqn.op, eqn.inputs, eqn.val, terms)
     return terms
 
 
@@ -32,7 +15,7 @@ def _same_computation(first: Eqn, second: Eqn) -> bool:
     return (
         first.op == second.op
         and first.inputs == second.inputs
-        and _label(first) == _label(second)
+        and equation_label(first.op, first.val) == equation_label(second.op, second.val)
     )
 
 

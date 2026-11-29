@@ -45,7 +45,8 @@ def test_repeated_subexpressions_are_emitted_once():
 def test_sibling_duplicates_are_merged():
     ir = trace(lambda x: (x.sin() * x.sin()).sum())
     optimized = optimize_kaxpr(ir)
-    assert len(optimized.eqns) < len(ir.eqns)
+    assert [eqn.op for eqn in ir.eqns].count("sin") == 1
+    assert len(optimized.eqns) == len(ir.eqns)
     x = np.array([0.1, 0.2, 0.3])
     assert np.allclose(eval_kaxpr(optimized, x), eval_kaxpr(ir, x))
 
