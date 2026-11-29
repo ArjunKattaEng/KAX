@@ -215,3 +215,26 @@ def make_callable(kaxpr: KaxPR) -> Callable[[Any], Any]:
         return eval_kaxpr(kaxpr, x)
 
     return call
+
+
+def _format_lines(kaxpr: KaxPR, depth: int) -> list[str]:
+    pad = "    " * depth
+    lines = [f"{pad}in {kaxpr.in_var}"]
+    for eqn in kaxpr.eqns:
+        if eqn.op == "const":
+            value = np.array2string(np.asarray(eqn.val), separator=", ")
+            lines.append(f"{pad}{eqn.out} = const {value}")
+        elif eqn.op == "vmap":
+            lines.append(f"{pad}{eqn.out} = vmap {eqn.inputs[0]} {{")
+            lines.extend(_format_lines(eqn.val, depth + 1))
+            lines.append(f"{pad}}}")
+        else:
+            lines.append(f"{pad}{eqn.out} = {eqn.op} {' '.join(eqn.inputs)}")
+    lines.append(f"{pad}out {kaxpr.out_var}")
+    return lines
+
+
+def format_kaxpr(kaxpr: KaxPR) -> str:
+    if not isinstance(kaxpr, KaxPR):
+        raise TypeError(f"format_kaxpr expects a KaxPR, got {type(kaxpr).__name__}")
+    return "\n".join(_format_lines(kaxpr, 0))

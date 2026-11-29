@@ -1,6 +1,6 @@
 import numpy as np
 
-from kax import eval_kaxpr, grad, riemannian_grad, trace
+from kax import eval_kaxpr, format_kaxpr, grad, riemannian_grad, trace, vmap_kaxpr
 
 
 def finite_difference_gradient(fn, x, eps=1e-6):
@@ -19,6 +19,20 @@ def test_matmul_and_transpose_evaluate_like_numpy():
     assert np.allclose(eval_kaxpr(ir, a), a @ b)
     ir_t = trace(lambda x: x.T)
     assert np.allclose(eval_kaxpr(ir_t, a), a.T)
+
+
+def test_format_lists_inputs_equations_and_output():
+    text = format_kaxpr(trace(lambda x: (x * x).sum()))
+    lines = text.splitlines()
+    assert lines[0] == "in v0"
+    assert lines[1] == "v1 = mul v0 v0"
+    assert lines[2] == "v2 = sum v1"
+    assert lines[-1] == "out v2"
+
+
+def test_format_indents_nested_vmap_bodies():
+    text = format_kaxpr(vmap_kaxpr(trace(lambda x: x.sin())))
+    assert "    v1 = sin v0" in text.splitlines()
 
 
 def test_numpy_left_operand_dispatches_to_tracer():
