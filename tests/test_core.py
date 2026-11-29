@@ -34,6 +34,20 @@ def test_div_and_sqrt_evaluate_like_numpy():
     assert np.allclose(eval_kaxpr(ir, x), np.sqrt(x / 2.0))
 
 
+def test_integer_power_gradient_matches_closed_form():
+    grad_fn = riemannian_grad(lambda x: (x ** 3).sum(), manifold="euclidean")
+    x = np.array([1.0, -2.0, 0.5])
+    assert np.allclose(grad_fn(x), 3.0 * x ** 2)
+
+
+def test_non_integer_power_is_rejected():
+    try:
+        trace(lambda x: x ** 0.5)
+    except TypeError:
+        return
+    raise AssertionError("expected TypeError")
+
+
 def test_matmul_gradient_matches_finite_differences():
     def loss(x):
         return (x @ x.T).sum()

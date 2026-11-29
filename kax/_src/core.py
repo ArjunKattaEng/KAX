@@ -109,6 +109,14 @@ class Tracer:
     def __neg__(self):
         return self._unary("neg")
 
+    def __pow__(self, exponent):
+        if not isinstance(exponent, int) or isinstance(exponent, bool) or exponent < 1:
+            raise TypeError("tracers support integer powers of at least 1")
+        result = self
+        for _ in range(exponent - 1):
+            result = result * self
+        return result
+
     @property
     def T(self):
         return self._unary("transpose")
