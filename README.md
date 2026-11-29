@@ -65,6 +65,8 @@ Runnable versions of these, plus an SO(3) fitting example, live in
 | Batching | `vmap`, `vmap_kaxpr` | Lowers to a single `vmap` primitive |
 | Manifolds | `project_tangent`, `retract` | `euclidean`, `sphere`, `so3`, `hyperbolic` |
 | Optimizer | `optimize_kaxpr` | Common subexpression elimination and dead-code removal |
+| Dynamics | `iterate` | Unrolled time-stepping, differentiable end to end |
+| Topology | `kax.topology` | Simplicial complexes, Betti numbers over GF(2) and Q, Hodge Laplacian |
 
 Primitives available inside traced functions: `+ - * /`, `**` with integer
 exponents, `neg`, `sum`, `sin`, `cos`, `exp`, `log`, `tanh`, `sqrt`, `dot`,
@@ -82,6 +84,11 @@ for gradients to be meaningful.
 
 ## Seam algebra and dynamics
 
+Seam terms are hash-consed DAGs with cached digests, so normal forms and
+mass computations stay linear in the size of the shared structure. The tracer
+value-numbers every equation with its seam key, so repeated subexpressions are
+merged while a program is built.
+
 `kax.seam` implements Causal Seam Algebra: immutable terms with a
 confluent normal form (`nf`), structural weight, capacity decoration and dual
 mass. `kax.dynamics` builds on it with canonical multisets,
@@ -90,8 +97,9 @@ seam normal forms as the hash key for common subexpressions.
 
 ## Known limits
 
-- `vmap` maps over one axis one example at a time. It is correct but not yet
-  vectorized.
+- `iterate` unrolls the loop at trace time, so program size grows with the
+  number of steps. A loop primitive with reverse-mode support is planned.
+- The IR is not yet shape-typed; shape errors surface at evaluation time.
 - `in_axis` other than 0 works only on concrete arrays, not inside another
   traced function.
 - Reverse mode through `vmap` raises `NotImplementedError`.
