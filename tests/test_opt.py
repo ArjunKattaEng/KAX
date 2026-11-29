@@ -1,6 +1,6 @@
 import numpy as np
 
-from kax import eval_kaxpr, grad_kaxpr, optimize_kaxpr, riemannian_grad, trace
+from kax import eval_kaxpr, grad_kaxpr, optimize_kaxpr, riemannian_grad, trace, vmap
 
 
 def random_program(seed, steps):
@@ -64,6 +64,21 @@ def test_constants_with_equal_values_are_shared():
     ir = trace(lambda x: x * 2.0 + x * 2.0)
     optimized = optimize_kaxpr(ir)
     assert [eqn.op for eqn in optimized.eqns].count("const") == 1
+
+
+def test_batched_equations_with_different_bodies_are_not_merged():
+    program = trace(lambda x: vmap(lambda y: y.sin())(x) + vmap(lambda y: y.cos())(x))
+    optimized = optimize_kaxpr(program)
+    assert [eqn.op for eqn in optimized.eqns].count("vmap") == 2
+    batch = np.arange(6.0).reshape(3, 2)
+    assert np.allclose(eval_kaxpr(optimized, batch), eval_kaxpr(program, batch))
+
+
+def test_optimized_batched_program_keeps_semantics():
+    program = trace(lambda x: vmap(lambda y: (y * y).sum())(x))
+    optimized = optimize_kaxpr(program)
+    batch = np.arange(6.0).reshape(3, 2)
+    assert np.allclose(eval_kaxpr(optimized, batch), (batch * batch).sum(axis=1))
 
 
 def test_random_programs_keep_their_semantics():
