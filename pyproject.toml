@@ -26,6 +26,7 @@ dependencies = ["numpy>=1.24"]
 
 [project.optional-dependencies]
 test = ["pytest>=7"]
+dev = ["pytest>=7", "pyflakes>=3"]
 
 [tool.setuptools]
 include-package-data = false
