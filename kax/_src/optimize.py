@@ -1,12 +1,13 @@
 from functools import reduce
+from typing import Any
 
 import numpy as np
 
 from kax._src.core import Eqn, KaxPR
-from kax.experimental.seam import Species, join, nf
+from kax.experimental.seam import Species, Term, join, nf
 
 
-def _label(eqn):
+def _label(eqn: Eqn) -> str:
     if eqn.op == "const":
         value = np.asarray(eqn.val, float)
         return f"const:{value.shape}:{value.tobytes()!r}"
@@ -15,8 +16,8 @@ def _label(eqn):
     return eqn.op
 
 
-def lift_terms(kaxpr):
-    terms = {kaxpr.in_var: Species("input", (1,), (1,))}
+def lift_terms(kaxpr: KaxPR) -> dict[str, Term]:
+    terms: dict[str, Term] = {kaxpr.in_var: Species("input", (1,), (1,))}
     for eqn in kaxpr.eqns:
         head = Species(_label(eqn), (1,), (1,))
         if eqn.inputs:
@@ -27,7 +28,7 @@ def lift_terms(kaxpr):
     return terms
 
 
-def _same_computation(first, second):
+def _same_computation(first: Eqn, second: Eqn) -> bool:
     return (
         first.op == second.op
         and first.inputs == second.inputs
@@ -35,9 +36,9 @@ def _same_computation(first, second):
     )
 
 
-def _eliminate_dead(kaxpr):
+def _eliminate_dead(kaxpr: KaxPR) -> KaxPR:
     live = {kaxpr.out_var}
-    kept = []
+    kept: list[Eqn] = []
     for eqn in reversed(kaxpr.eqns):
         if eqn.out in live:
             kept.append(eqn)
@@ -45,11 +46,13 @@ def _eliminate_dead(kaxpr):
     return KaxPR(kaxpr.in_var, tuple(reversed(kept)), kaxpr.out_var)
 
 
-def optimize_kaxpr(kaxpr):
+def optimize_kaxpr(kaxpr: KaxPR) -> KaxPR:
+    if not isinstance(kaxpr, KaxPR):
+        raise TypeError(f"optimize_kaxpr expects a KaxPR, got {type(kaxpr).__name__}")
     terms = lift_terms(kaxpr)
-    canonical = {kaxpr.in_var: kaxpr.in_var}
-    first_by_term = {}
-    eqns = []
+    canonical: dict[str, str] = {kaxpr.in_var: kaxpr.in_var}
+    first_by_term: dict[Any, Eqn] = {}
+    eqns: list[Eqn] = []
     for eqn in kaxpr.eqns:
         renamed = Eqn(
             eqn.op,
