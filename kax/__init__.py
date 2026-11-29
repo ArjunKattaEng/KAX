@@ -1,8 +1,8 @@
-from kax.autodiff import grad_kaxpr, riemannian_grad
-from kax.core import KaxPR, eval_kaxpr, trace
-from kax.manifolds import project_tangent, retract
-from kax.opt import optimize_kaxpr
-from kax.vmap import vmap, vmap_kaxpr
+from kax._src.autodiff import grad_kaxpr, riemannian_grad
+from kax._src.batching import vmap, vmap_kaxpr
+from kax._src.core import KaxPR, eval_kaxpr, trace
+from kax._src.manifolds import project_tangent, retract
+from kax._src.optimize import optimize_kaxpr
 
 __all__ = [
     "KaxPR",

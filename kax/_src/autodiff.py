@@ -1,5 +1,5 @@
-from kax.core import inline_kaxpr, make_callable, trace
-from kax.manifolds import MANIFOLDS, project_tangent
+from kax._src.core import inline_kaxpr, make_callable, trace
+from kax._src.manifolds import MANIFOLDS, project_tangent
 
 
 VJP_RULES = {

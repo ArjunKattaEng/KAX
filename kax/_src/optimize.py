@@ -2,8 +2,8 @@ from functools import reduce
 
 import numpy as np
 
-from kax.core import Eqn, KaxPR
-from kax.seam import Species, Term, join, nf
+from kax._src.core import Eqn, KaxPR
+from kax.experimental.seam import Species, Term, join, nf
 
 
 def _label(eqn):

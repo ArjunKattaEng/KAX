@@ -3,7 +3,7 @@ from collections import Counter, defaultdict
 from collections.abc import Mapping, Sequence
 from itertools import product
 
-from kax.seam import Capacity, Join, Kappa, Term, nf, v_in, v_out
+from kax.experimental.seam import Capacity, Join, Kappa, Term, nf, v_in, v_out
 
 
 def nf_multiset(multiset: Mapping[Term, int]) -> Counter:

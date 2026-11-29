@@ -1,4 +1,4 @@
-from kax.core import Eqn, KaxPR, make_callable, trace
+from kax._src.core import Eqn, KaxPR, make_callable, trace
 
 
 def vmap_kaxpr(kaxpr):
