@@ -8,7 +8,7 @@ into an immutable SSA intermediate representation, and the transformations
 
 ```bash
 pip install .            # from a checkout
-pip install ".[test]"    # with pytest for development
+pip install ".[dev]"     # with pytest and pyflakes for development
 ```
 
 Requires Python 3.10+ and NumPy 1.24+.
@@ -31,7 +31,13 @@ grad = kax.riemannian_grad(loss, manifold="sphere")
 grad(np.array([1.0, 0.0, 0.0]))   # array([ 0.,  0., -2.])
 ```
 
-Batch the same gradient over a leading axis:
+Plain Euclidean gradients use `kax.grad`:
+
+```python
+kax.grad(lambda x: (x ** 3).sum())(np.array([1.0, 2.0]))   # array([ 3., 12.])
+```
+
+Batch the same gradient over a leading axis (or another axis with `in_axis`):
 
 ```python
 batch = np.array([[1.0, 0.0, 0.0], [0.0, 0.6, 0.8]])
@@ -42,19 +48,27 @@ Inspect and optimize the traced program:
 
 ```python
 ir = kax.trace(loss)
+print(kax.format_kaxpr(kax.grad_kaxpr(ir, manifold="sphere")))
 optimized = kax.optimize_kaxpr(kax.grad_kaxpr(ir, manifold="sphere"))
 kax.eval_kaxpr(optimized, np.array([1.0, 0.0, 0.0]))
 ```
+
+Runnable versions of these, plus an SO(3) fitting example, live in
+[`examples/`](examples).
 
 ## What is included
 
 | Area | Public names | Notes |
 | --- | --- | --- |
-| Tracing and IR | `trace`, `eval_kaxpr`, `KaxPR` | Immutable `Eqn` and `KaxPR` records |
-| Reverse mode | `grad_kaxpr`, `riemannian_grad` | Gradients are projected onto the tangent space |
+| Tracing and IR | `trace`, `eval_kaxpr`, `format_kaxpr`, `KaxPR` | Immutable `Eqn` and `KaxPR` records |
+| Reverse mode | `grad`, `riemannian_grad`, `grad_kaxpr` | Gradients are projected onto the tangent space |
 | Batching | `vmap`, `vmap_kaxpr` | Lowers to a single `vmap` primitive |
 | Manifolds | `project_tangent`, `retract` | `euclidean`, `sphere`, `so3`, `hyperbolic` |
 | Optimizer | `optimize_kaxpr` | Common subexpression elimination and dead-code removal |
+
+Primitives available inside traced functions: `+ - * /`, `**` with integer
+exponents, `neg`, `sum`, `sin`, `cos`, `exp`, `log`, `tanh`, `sqrt`, `dot`,
+`@` (matmul) and `.T`.
 
 Manifolds:
 
@@ -62,6 +76,9 @@ Manifolds:
 - `sphere`: projection onto the tangent space at a unit vector, normalizing retraction.
 - `so3`: tangent space of 3x3 rotation matrices, polar retraction.
 - `hyperbolic`: Poincare ball model, conformal rescaling and Mobius exponential retraction.
+
+Functions passed to `grad`, `riemannian_grad` and `vmap` must return a scalar
+for gradients to be meaningful.
 
 ## Experimental
 
@@ -73,20 +90,24 @@ seam normal forms as the hash key for common subexpressions.
 
 ## Known limits
 
-- `vmap` maps over the leading axis one example at a time. It is correct but
-  not yet vectorized.
+- `vmap` maps over one axis one example at a time. It is correct but not yet
+  vectorized.
+- `in_axis` other than 0 works only on concrete arrays, not inside another
+  traced function.
 - Reverse mode through `vmap` raises `NotImplementedError`.
 - The `matmul` and `transpose` VJPs assume 2-D operands.
 - Evaluation is float64 NumPy only.
 
 ## Development
 
+See [CONTRIBUTING.md](CONTRIBUTING.md) for the project rules and the checks to
+run before each commit.
+
 ```bash
-pip install -e ".[test]"
+pip install -e ".[dev]"
+python -m pyflakes kax/__init__.py kax/_src kax/experimental tests examples
 pytest
 ```
-
-Each test module also runs standalone, for example `python3 -m tests.test_vmap`.
 
 ## License
 
