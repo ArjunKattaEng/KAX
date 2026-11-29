@@ -1,8 +1,6 @@
 import numpy as np
 
-from kax import riemannian_grad, trace
-from kax.core import eval_kaxpr
-from kax.vmap import vmap, vmap_kaxpr
+from kax import eval_kaxpr, riemannian_grad, trace, vmap, vmap_kaxpr
 
 
 def test_vmap_of_elementwise_function_matches_broadcast():

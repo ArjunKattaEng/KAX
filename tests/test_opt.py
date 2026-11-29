@@ -1,9 +1,6 @@
 import numpy as np
 
-from kax import riemannian_grad, trace
-from kax.autodiff import grad_kaxpr
-from kax.core import eval_kaxpr
-from kax.opt import optimize_kaxpr
+from kax import eval_kaxpr, grad_kaxpr, optimize_kaxpr, riemannian_grad, trace
 
 
 def random_program(seed, steps):

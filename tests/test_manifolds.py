@@ -1,7 +1,6 @@
 import numpy as np
 
-from kax import riemannian_grad
-from kax.manifolds import project_tangent, retract
+from kax import project_tangent, retract, riemannian_grad
 
 
 def random_rotation(rng):

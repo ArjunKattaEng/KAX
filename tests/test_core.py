@@ -1,7 +1,6 @@
 import numpy as np
 
-from kax import riemannian_grad, trace
-from kax.core import eval_kaxpr
+from kax import eval_kaxpr, riemannian_grad, trace
 
 
 def finite_difference_gradient(fn, x, eps=1e-6):
