@@ -56,6 +56,7 @@ PRIMITIVES: dict[str, Primitive] = {
     "sin": np.sin,
     "cos": np.cos,
     "sqrt": np.sqrt,
+    "log": np.log,
     "exp": np.exp,
     "ones_like": np.ones_like,
     "zeros_like": np.zeros_like,
@@ -144,6 +145,9 @@ class Tracer:
 
     def sqrt(self) -> Tracer:
         return self._unary("sqrt")
+
+    def log(self) -> Tracer:
+        return self._unary("log")
 
     def exp(self) -> Tracer:
         return self._unary("exp")
