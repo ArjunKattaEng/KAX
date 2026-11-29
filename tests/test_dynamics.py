@@ -1,6 +1,8 @@
 from collections import Counter
 
-from kax.dynamics import nf_multiset
+import math
+
+from kax.dynamics import affinity, binding_gain, can_bind, nf_multiset
 from kax.seam import Join, Kappa, Species, m_inv
 
 A = Species("a", (1, 0), (0, 1))
@@ -48,6 +50,42 @@ def test_nf_multiset_rejects_negative_multiplicity():
     except ValueError:
         return
     raise AssertionError("expected ValueError")
+
+
+def test_affinity_counts_donor_outflow_against_acceptor_inflow():
+    assert affinity(A, B, (1.0, 1.0)) == 1.0
+    assert affinity(B, A, (2.0, 3.0)) == 2.0
+
+
+def test_affinity_applies_self_inhibition_only_on_identity():
+    assert affinity(A, A, (1.0, 1.0), gamma=0.5) == -0.5
+    assert affinity(A, B, (1.0, 1.0), gamma=0.5) == 1.0
+
+
+def test_affinity_rejects_invalid_parameters():
+    for bad_weights in [(0.0, 1.0), (-1.0, 1.0)]:
+        try:
+            affinity(A, B, bad_weights)
+        except ValueError:
+            continue
+        raise AssertionError("expected ValueError for weights")
+    try:
+        affinity(A, B, (1.0, 1.0), gamma=-0.1)
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("expected ValueError for gamma")
+
+
+def test_can_bind_respects_threshold():
+    assert can_bind(A, B, tau_bind=1)
+    assert not can_bind(A, B, tau_bind=2)
+    assert not can_bind(A, A, tau_bind=1)
+
+
+def test_binding_gain_is_negative_infinity_without_binding():
+    assert binding_gain(A, A, (1.0, 1.0)) == -math.inf
+    assert binding_gain(A, B, (1.0, 1.0)) == 1.0
 
 
 if __name__ == "__main__":
