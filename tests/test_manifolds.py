@@ -76,6 +76,27 @@ def test_zero_tangent_retraction_is_identity():
         assert np.allclose(retract(manifold, x, np.zeros(2)), x)
 
 
+def test_retraction_rejects_points_off_the_manifold():
+    for manifold, point in [
+        ("sphere", np.array([2.0, 0.0])),
+        ("hyperbolic", np.array([1.2, 0.0])),
+        ("so3", np.eye(3) * 2.0),
+    ]:
+        try:
+            retract(manifold, point, np.zeros_like(point))
+        except ValueError:
+            continue
+        raise AssertionError(f"expected ValueError for {manifold}")
+
+
+def test_retraction_rejects_shape_mismatch():
+    try:
+        retract("euclidean", np.zeros(2), np.zeros(3))
+    except ValueError:
+        return
+    raise AssertionError("expected ValueError")
+
+
 def test_euclidean_projection_is_identity():
     gradient = np.array([1.0, -2.0, 3.0])
     assert np.array_equal(project_tangent("euclidean", np.ones(3), gradient), gradient)

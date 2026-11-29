@@ -84,9 +84,21 @@ RETRACTIONS: dict[str, Retraction] = {
 }
 
 
+def _check_domain(manifold: str, x: Array) -> None:
+    if manifold == "sphere" and not np.isclose(np.linalg.norm(x), 1.0):
+        raise ValueError("sphere points must have unit norm")
+    if manifold == "hyperbolic" and np.dot(x, x) >= 1.0:
+        raise ValueError("hyperbolic points must lie strictly inside the unit ball")
+    if manifold == "so3" and not np.allclose(x.T @ x, np.eye(3)):
+        raise ValueError("so3 points must be orthogonal 3x3 matrices")
+
+
 def retract(manifold: str, x: ArrayLike, tangent: ArrayLike) -> Array:
     if manifold not in RETRACTIONS:
         raise ValueError(f"Unknown manifold: {manifold}")
     x = np.asarray(x, float)
     tangent = np.asarray(tangent, float)
+    if x.shape != tangent.shape:
+        raise ValueError(f"shape mismatch: point {x.shape} vs tangent {tangent.shape}")
+    _check_domain(manifold, x)
     return RETRACTIONS[manifold](x, tangent)
