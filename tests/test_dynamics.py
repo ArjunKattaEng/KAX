@@ -1,7 +1,7 @@
 import math
 from collections import Counter
 
-from kax.experimental.dynamics import (
+from kax.dynamics import (
     affinity,
     binding_gain,
     can_bind,
@@ -9,7 +9,7 @@ from kax.experimental.dynamics import (
     phase1_seam_formation,
     phase2_catalytic_cleavage,
 )
-from kax.experimental.seam import Join, Kappa, Species, m_inv
+from kax.seam import Join, Kappa, Species, m_inv
 
 A = Species("a", (1, 0), (0, 1))
 B = Species("b", (0, 1), (1, 0))

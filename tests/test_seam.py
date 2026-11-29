@@ -1,4 +1,4 @@
-from kax.experimental.seam import (
+from kax.seam import (
     Join,
     Kappa,
     Species,

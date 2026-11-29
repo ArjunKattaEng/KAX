@@ -80,11 +80,11 @@ Manifolds:
 Functions passed to `grad`, `riemannian_grad` and `vmap` must return a scalar
 for gradients to be meaningful.
 
-## Experimental
+## Seam algebra and dynamics
 
-`kax.experimental.seam` implements Causal Seam Algebra: immutable terms with a
+`kax.seam` implements Causal Seam Algebra: immutable terms with a
 confluent normal form (`nf`), structural weight, capacity decoration and dual
-mass. `kax.experimental.dynamics` builds on it with canonical multisets,
+mass. `kax.dynamics` builds on it with canonical multisets,
 binding affinity, seam formation and catalytic cleavage. The optimizer uses
 seam normal forms as the hash key for common subexpressions.
 
@@ -105,7 +105,7 @@ run before each commit.
 
 ```bash
 pip install -e ".[dev]"
-python -m pyflakes kax/__init__.py kax/_src kax/experimental tests examples
+python -m pyflakes kax/__init__.py kax/_src kax/seam.py kax/dynamics.py tests examples
 pytest
 ```
 

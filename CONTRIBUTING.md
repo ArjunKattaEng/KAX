@@ -11,7 +11,7 @@ pip install -e ".[dev]"
 Run these before every commit:
 
 ```bash
-python -m pyflakes kax/__init__.py kax/_src kax/experimental tests examples
+python -m pyflakes kax/__init__.py kax/_src kax/seam.py kax/dynamics.py tests examples
 python -m pytest
 ```
 

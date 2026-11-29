@@ -4,7 +4,7 @@ from typing import Any
 import numpy as np
 
 from kax._src.core import Eqn, KaxPR
-from kax.experimental.seam import Species, Term, join, nf
+from kax.seam import Species, Term, join, nf
 
 
 def _label(eqn: Eqn) -> str:

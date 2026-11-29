@@ -13,7 +13,7 @@
   with `in_axis` for concrete arrays.
 - `optimize_kaxpr`: common subexpression elimination keyed by seam normal
   forms, plus dead-code removal.
-- Experimental: Causal Seam Algebra (`kax.experimental.seam`) and seam
-  dynamics (`kax.experimental.dynamics`).
+- Causal Seam Algebra (`kax.seam`) and seam dynamics (`kax.dynamics`) as core
+  modules, with hash-consed terms.
 - Runnable examples in `examples/`, covered by the test suite.
 - Style rules enforced by `tests/test_style.py`.
