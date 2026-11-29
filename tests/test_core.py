@@ -36,6 +36,10 @@ def test_log_gradient_matches_reciprocal():
     x = np.array([0.5, 1.0, 2.0])
     assert np.allclose(riemannian_grad(lambda t: t.log().sum(), manifold="euclidean")(x), 1.0 / x)
 
+def test_tanh_gradient_matches_closed_form():
+    x = np.array([0.1, -0.7, 1.5])
+    assert np.allclose(riemannian_grad(lambda t: t.tanh().sum(), manifold="euclidean")(x), 1.0 - np.tanh(x) ** 2)
+
 def test_div_and_sqrt_evaluate_like_numpy():
     ir = trace(lambda x: (x / 2.0).sqrt())
     x = np.array([4.0, 9.0])

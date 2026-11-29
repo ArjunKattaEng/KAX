@@ -49,6 +49,10 @@ def _vjp_log(g: Tracer, a: Tracer) -> tuple[Tracer, ...]:
     return (g / a,)
 
 
+def _vjp_tanh(g: Tracer, a: Tracer) -> tuple[Tracer, ...]:
+    return (g * (1.0 - a.tanh() * a.tanh()),)
+
+
 def _vjp_zero(g: Tracer, a: Tracer) -> tuple[Tracer, ...]:
     return (a.zeros_like(),)
 
@@ -75,6 +79,7 @@ VJP_RULES: dict[str, Callable[..., tuple[Tracer, ...]]] = {
     "sin": _vjp_sin,
     "cos": _vjp_cos,
     "sqrt": _vjp_sqrt,
+    "tanh": _vjp_tanh,
     "log": _vjp_log,
     "exp": _vjp_exp,
     "ones_like": _vjp_zero,
