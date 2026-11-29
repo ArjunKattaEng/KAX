@@ -3,6 +3,10 @@ import numpy as np
 import kax
 
 
+def test_version_is_exposed():
+    assert kax.__version__ == "0.1.0"
+
+
 def test_every_exported_name_resolves():
     for name in kax.__all__:
         assert hasattr(kax, name), name
