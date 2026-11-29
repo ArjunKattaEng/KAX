@@ -1,3 +1,5 @@
+import time
+
 import numpy as np
 
 from kax import eval_kaxpr, grad_kaxpr, optimize_kaxpr, riemannian_grad, trace, vmap
@@ -79,6 +81,20 @@ def test_optimized_batched_program_keeps_semantics():
     optimized = optimize_kaxpr(program)
     batch = np.arange(6.0).reshape(3, 2)
     assert np.allclose(eval_kaxpr(optimized, batch), (batch * batch).sum(axis=1))
+
+
+def test_reused_expression_chain_optimizes_in_linear_time():
+    def chain(x):
+        for _ in range(40):
+            x = x * (x + 1.0)
+        return x.sum()
+
+    ir = trace(chain)
+    start = time.perf_counter()
+    optimized = optimize_kaxpr(ir)
+    assert time.perf_counter() - start < 2.0
+    x = np.array([0.01, 0.02])
+    assert np.allclose(eval_kaxpr(optimized, x), eval_kaxpr(ir, x))
 
 
 def test_random_programs_keep_their_semantics():

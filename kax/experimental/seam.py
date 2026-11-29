@@ -1,10 +1,12 @@
 from __future__ import annotations
 
+import weakref
 from collections import Counter
-from dataclasses import dataclass
-from typing import TypeAlias
+from dataclasses import dataclass, field
+from typing import Any, TypeAlias
 
 Capacity: TypeAlias = tuple[int, ...]
+_INTERNED: weakref.WeakValueDictionary[tuple[Any, ...], Any] = weakref.WeakValueDictionary()
 
 
 def _require_int(value: object, name: str) -> None:
@@ -36,11 +38,22 @@ def _require_term(value: object) -> None:
         raise _not_a_term(value)
 
 
+def _interned(key: tuple[Any, ...], build: Any) -> Any:
+    node = _INTERNED.get(key)
+    if node is None:
+        node = build()
+        _INTERNED[key] = node
+    return node
+
+
 @dataclass(frozen=True)
 class Species:
     name: str
     v_in: Capacity
     v_out: Capacity
+    _digest: int = field(init=False, compare=False, repr=False)
+    _height: int = field(init=False, compare=False, repr=False)
+    _weight: int = field(init=False, compare=False, repr=False)
 
     def __post_init__(self) -> None:
         if not isinstance(self.name, str):
@@ -51,22 +64,41 @@ class Species:
         _require_capacity("v_out", self.v_out)
         if len(self.v_in) != len(self.v_out):
             raise ValueError("v_in and v_out must share a dimension")
+        object.__setattr__(self, "_digest", hash(("species", self.name, self.v_in, self.v_out)))
+        object.__setattr__(self, "_height", 0)
+        object.__setattr__(self, "_weight", 1)
+
+    def __hash__(self) -> int:
+        return self._digest
 
 
 @dataclass(frozen=True)
 class Join:
     left: Term
     right: Term
+    _digest: int = field(init=False, compare=False, repr=False)
+    _height: int = field(init=False, compare=False, repr=False)
+    _weight: int = field(init=False, compare=False, repr=False)
 
     def __post_init__(self) -> None:
         _require_term(self.left)
         _require_term(self.right)
+        left, right = self.left, self.right
+        object.__setattr__(self, "_digest", hash(("join", left._digest, right._digest)))
+        object.__setattr__(self, "_height", 1 + max(left._height, right._height))
+        object.__setattr__(self, "_weight", left._weight + right._weight + 1)
+
+    def __hash__(self) -> int:
+        return self._digest
 
 
 @dataclass(frozen=True)
 class Kappa:
     k: int
     body: Term
+    _digest: int = field(init=False, compare=False, repr=False)
+    _height: int = field(init=False, compare=False, repr=False)
+    _weight: int = field(init=False, compare=False, repr=False)
 
     def __post_init__(self) -> None:
         _require_int(self.k, "k")
@@ -75,97 +107,116 @@ class Kappa:
         _require_term(self.body)
         if isinstance(self.body, Species):
             raise ValueError("kappa body must be non-atomic")
+        object.__setattr__(self, "_digest", hash(("kappa", self.k, self.body._digest)))
+        object.__setattr__(self, "_height", 0)
+        object.__setattr__(self, "_weight", self.body._weight + 1)
+
+    def __hash__(self) -> int:
+        return self._digest
 
 
 Term: TypeAlias = Species | Join | Kappa
 
 
 def height(term: Term) -> int:
-    match term:
-        case Species():
-            return 0
-        case Join(left, right):
-            return 1 + max(height(left), height(right))
-        case Kappa():
-            return 0
-    raise _not_a_term(term)
+    _require_term(term)
+    return term._height
 
 
 def weight(term: Term) -> int:
-    match term:
-        case Species():
-            return 1
-        case Join(left, right):
-            return weight(left) + weight(right) + 1
-        case Kappa(_, body):
-            return weight(body) + 1
-    raise _not_a_term(term)
+    _require_term(term)
+    return term._weight
 
 
 def _meet(first: Capacity, second: Capacity) -> Capacity:
     return tuple(min(a, b) for a, b in zip(first, second, strict=True))
 
 
-def _join_capacity(first: Capacity, second: Capacity, overlap: Capacity) -> Capacity:
+def _add_overlap(first: Capacity, second: Capacity, overlap: Capacity) -> Capacity:
     return tuple(a + b - c for a, b, c in zip(first, second, overlap, strict=True))
 
 
-def _scale_capacity(vector: Capacity, factor: int) -> Capacity:
+def _scale(vector: Capacity, factor: int) -> Capacity:
     return tuple(factor * entry for entry in vector)
 
 
-def v_in(term: Term, eta: int = 0) -> Capacity:
-    _require_eta(eta)
+def _capacities(
+    term: Term,
+    eta: int,
+    memo: dict[int, tuple[Capacity, Capacity]],
+) -> tuple[Capacity, Capacity]:
+    cached = memo.get(id(term))
+    if cached is not None:
+        return cached
     match term:
         case Species():
-            return term.v_in
+            result = (term.v_in, term.v_out)
         case Join(left, right):
-            overlap = _meet(v_out(left, eta), v_in(right, eta))
-            return _join_capacity(v_in(left, eta), v_in(right, eta), overlap)
+            left_in, left_out = _capacities(left, eta, memo)
+            right_in, right_out = _capacities(right, eta, memo)
+            overlap = _meet(left_out, right_in)
+            result = (
+                _add_overlap(left_in, right_in, overlap),
+                _add_overlap(left_out, right_out, overlap),
+            )
         case Kappa(_, body):
-            return _scale_capacity(v_in(body, eta), 1 - eta)
-    raise _not_a_term(term)
+            body_in, body_out = _capacities(body, eta, memo)
+            result = (_scale(body_in, 1 - eta), _scale(body_out, 1 - eta))
+        case _:
+            raise _not_a_term(term)
+    memo[id(term)] = result
+    return result
+
+
+def v_in(term: Term, eta: int = 0) -> Capacity:
+    _require_term(term)
+    _require_eta(eta)
+    return _capacities(term, eta, {})[0]
 
 
 def v_out(term: Term, eta: int = 0) -> Capacity:
+    _require_term(term)
     _require_eta(eta)
+    return _capacities(term, eta, {})[1]
+
+
+def _masses(term: Term, memo: dict[int, tuple[Counter, Counter]]) -> tuple[Counter, Counter]:
+    cached = memo.get(id(term))
+    if cached is not None:
+        return cached
     match term:
         case Species():
-            return term.v_out
+            result = (Counter({term: 1}), Counter({term: 1}))
         case Join(left, right):
-            overlap = _meet(v_out(left, eta), v_in(right, eta))
-            return _join_capacity(v_out(left, eta), v_out(right, eta), overlap)
-        case Kappa(_, body):
-            return _scale_capacity(v_out(body, eta), 1 - eta)
-    raise _not_a_term(term)
-
-
-def m_struct(term: Term) -> Counter[Species]:
-    match term:
-        case Species():
-            return Counter({term: 1})
-        case Join(left, right):
-            return m_struct(left) + m_struct(right)
-        case Kappa(_, body):
-            return m_struct(body)
-    raise _not_a_term(term)
-
-
-def m_inv(term: Term) -> Counter[Species]:
-    match term:
-        case Species():
-            return Counter({term: 1})
-        case Join(left, right):
-            return m_inv(left) + m_inv(right)
+            left_struct, left_inv = _masses(left, memo)
+            right_struct, right_inv = _masses(right, memo)
+            result = (left_struct + right_struct, left_inv + right_inv)
         case Kappa(k, body):
-            return Counter({species: k * count for species, count in m_inv(body).items()})
-    raise _not_a_term(term)
+            body_struct, body_inv = _masses(body, memo)
+            scaled = Counter({species: k * count for species, count in body_inv.items()})
+            result = (body_struct, scaled)
+        case _:
+            raise _not_a_term(term)
+    memo[id(term)] = result
+    return result
+
+
+def m_struct(term: Term) -> Counter:
+    _require_term(term)
+    return _masses(term, {})[0]
+
+
+def m_inv(term: Term) -> Counter:
+    _require_term(term)
+    return _masses(term, {})[1]
 
 
 def join(left: Term, right: Term) -> Term:
-    candidate = Join(left, right)
-    if left == right and height(left) >= 1:
+    _require_term(left)
+    _require_term(right)
+    if left == right and left._height >= 1:
         return kappa(2, left)
+    candidate = _interned(("join", id(left), id(right)), lambda: Join(left, right))
     match candidate:
         case Join(Kappa(k, body), Kappa(j, other)) if body == other:
             return kappa(k + j, body)
@@ -173,19 +224,34 @@ def join(left: Term, right: Term) -> Term:
 
 
 def kappa(k: int, body: Term) -> Term:
-    candidate = Kappa(k, body)
-    match candidate:
-        case Kappa(outer, Kappa(inner, nested)):
-            return kappa(outer * inner, nested)
-    return candidate
+    _require_int(k, "k")
+    if k < 1:
+        raise ValueError(f"k must be at least 1, got {k}")
+    _require_term(body)
+    if isinstance(body, Species):
+        raise ValueError("kappa body must be non-atomic")
+    if isinstance(body, Kappa):
+        return kappa(k * body.k, body.body)
+    return _interned(("kappa", k, id(body)), lambda: Kappa(k, body))
+
+
+def _normalize(term: Term, memo: dict[int, Term]) -> Term:
+    cached = memo.get(id(term))
+    if cached is not None:
+        return cached
+    match term:
+        case Species():
+            result = term
+        case Join(left, right):
+            result = join(_normalize(left, memo), _normalize(right, memo))
+        case Kappa(k, body):
+            result = kappa(k, _normalize(body, memo))
+        case _:
+            raise _not_a_term(term)
+    memo[id(term)] = result
+    return result
 
 
 def nf(term: Term) -> Term:
-    match term:
-        case Species():
-            return term
-        case Join(left, right):
-            return join(nf(left), nf(right))
-        case Kappa(k, body):
-            return kappa(k, nf(body))
-    raise _not_a_term(term)
+    _require_term(term)
+    return _normalize(term, {})
