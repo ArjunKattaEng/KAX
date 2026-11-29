@@ -2,6 +2,8 @@ from dataclasses import dataclass
 
 import numpy as np
 
+from kax.manifolds import MANIFOLDS, project_tangent
+
 
 @dataclass(frozen=True)
 class Eqn:
@@ -152,12 +154,6 @@ VJP_RULES = {
     "transpose": lambda g, a: (g.T,),
 }
 
-MANIFOLDS = {
-    "euclidean": lambda x, v: v,
-    "sphere": lambda x, v: v - v.dot(x) * x,
-}
-
-
 def trace(fn):
     tape = Tape()
     in_var = tape.var()
@@ -209,7 +205,7 @@ def grad_kaxpr(kaxpr, manifold="euclidean"):
                 grads[var] = grads[var] + d_in if var in grads else d_in
 
         euc_grad = grads.get(kaxpr.in_var, x_tracer.zeros_like())
-        return MANIFOLDS[manifold](x_tracer, euc_grad)
+        return project_tangent(manifold, x_tracer, euc_grad)
 
     return trace(grad_program)
 

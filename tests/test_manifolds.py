@@ -1,0 +1,68 @@
+import numpy as np
+
+from kax import riemannian_grad
+from kax.manifolds import project_tangent
+
+
+def random_rotation(rng):
+    q, r = np.linalg.qr(rng.normal(size=(3, 3)))
+    q = q * np.sign(np.diag(r))
+    if np.linalg.det(q) < 0:
+        q[:, 0] = -q[:, 0]
+    return q
+
+
+def test_sphere_tangent_is_orthogonal_to_point():
+    rng = np.random.default_rng(0)
+    x = rng.normal(size=4)
+    x /= np.linalg.norm(x)
+    projected = project_tangent("sphere", x, rng.normal(size=4))
+    assert np.isclose(np.dot(projected, x), 0.0)
+
+
+def test_so3_riemannian_gradient_is_in_tangent_space():
+    rng = np.random.default_rng(1)
+    rotation = random_rotation(rng)
+    cost = rng.normal(size=(3, 3))
+
+    grad_fn = riemannian_grad(lambda r: (cost * r).sum(), manifold="so3")
+    tangent = rotation.T @ grad_fn(rotation)
+    assert np.allclose(tangent + tangent.T, 0.0, atol=1e-10)
+
+
+def test_so3_projection_matches_closed_form():
+    rng = np.random.default_rng(2)
+    rotation = random_rotation(rng)
+    gradient = rng.normal(size=(3, 3))
+    skew = (rotation.T @ gradient - gradient.T @ rotation) * 0.5
+    expected = rotation @ skew
+    assert np.allclose(project_tangent("so3", rotation, gradient), expected)
+
+
+def test_hyperbolic_gradient_scales_by_inverse_metric():
+    target = np.array([0.2, -0.3])
+    grad_fn = riemannian_grad(lambda x: (x * target).sum(), manifold="hyperbolic")
+    x = np.array([0.4, 0.1])
+    conformal = 1.0 - np.dot(x, x)
+    expected = conformal * conformal * 0.25 * target
+    assert np.allclose(grad_fn(x), expected)
+
+
+def test_euclidean_projection_is_identity():
+    gradient = np.array([1.0, -2.0, 3.0])
+    assert np.array_equal(project_tangent("euclidean", np.ones(3), gradient), gradient)
+
+
+def test_unknown_manifold_is_rejected():
+    try:
+        project_tangent("torus", np.ones(2), np.ones(2))
+    except ValueError:
+        return
+    raise AssertionError("expected ValueError")
+
+
+if __name__ == "__main__":
+    for name, test in list(globals().items()):
+        if name.startswith("test_") and callable(test):
+            test()
+    print("All manifold tests passed!")
