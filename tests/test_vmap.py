@@ -44,6 +44,70 @@ def test_in_axis_rejects_tracer_inputs():
     raise AssertionError("expected TypeError")
 
 
+def random_elementwise_program(seed):
+    rng = np.random.default_rng(seed)
+    ops = ["add", "mul", "sub", "sin", "cos", "exp", "tanh", "neg"]
+    plan = [
+        (str(rng.choice(ops)), int(rng.integers(0, i + 1)), int(rng.integers(0, i + 1)))
+        for i in range(10)
+    ]
+
+    def program(x):
+        pool = [x, x * 0.5 + 1.0]
+        for op, i, j in plan:
+            a, b = pool[i], pool[j]
+            if op == "sin":
+                pool.append(a.sin())
+            elif op == "cos":
+                pool.append(a.cos())
+            elif op == "exp":
+                pool.append(a.exp())
+            elif op == "tanh":
+                pool.append(a.tanh())
+            elif op == "neg":
+                pool.append(-a)
+            elif op == "add":
+                pool.append(a + b)
+            elif op == "sub":
+                pool.append(a - b)
+            else:
+                pool.append(a * b)
+        return pool[-1].sum()
+
+    return program
+
+
+def test_batched_interpreter_matches_loop_on_random_programs():
+    rng = np.random.default_rng(11)
+    for seed in range(30):
+        program = random_elementwise_program(seed)
+        batch = rng.normal(size=(5, 4))
+        loop = np.stack([eval_kaxpr(trace(program), row) for row in batch])
+        assert np.allclose(vmap(program)(batch), loop)
+
+
+def test_batched_dot_matmul_and_transpose_match_loop():
+    target = np.array([0.5, -1.0, 2.0])
+    matrix = np.arange(9.0).reshape(3, 3)
+    programs = [
+        lambda x: x.dot(target),
+        lambda x: (x @ matrix).dot(x),
+        lambda x: (x.T @ x).sum(),
+        lambda x: (x @ x.T + matrix).sum(),
+    ]
+    batch = np.arange(18.0).reshape(2, 3, 3) / 7.0
+    vectors = batch[:, 0, :]
+    for program in programs:
+        loop_input = vectors if program is programs[0] else batch
+        loop = np.stack([eval_kaxpr(trace(program), row) for row in loop_input])
+        assert np.allclose(vmap(program)(loop_input), loop)
+
+
+def test_batched_constant_output_is_broadcast_per_example():
+    batched = vmap(lambda x: x * 0.0 + 3.0)
+    assert np.allclose(batched(np.zeros((4, 2))), np.full((4, 2), 3.0))
+
+
 def test_vmap_lowers_to_single_primitive():
     ir = vmap_kaxpr(trace(lambda x: x.sin()))
     assert [eqn.op for eqn in ir.eqns] == ["vmap"]

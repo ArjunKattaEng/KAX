@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from typing import Any, TypeAlias
 
 import numpy as np
-from numpy.typing import ArrayLike, NDArray
+from numpy.typing import NDArray
 
 Array: TypeAlias = NDArray[np.float64]
 Primitive: TypeAlias = Callable[..., Any]
@@ -174,28 +174,6 @@ def trace(fn: Callable[[Tracer], Any]) -> KaxPR:
     return KaxPR(in_var, tuple(tape.eqns), out.var)
 
 
-def _map_over_leading_axis(body: KaxPR, batch: ArrayLike) -> Array:
-    batch = np.asarray(batch, float)
-    if batch.ndim == 0 or batch.shape[0] == 0:
-        raise ValueError("vmap requires a non-empty leading batch axis")
-    return np.stack([eval_kaxpr(body, example) for example in batch])
-
-
-def _apply(eqn: Eqn, args: list[Any]) -> Any:
-    if eqn.op == "const":
-        return eqn.val
-    if eqn.op == "vmap":
-        return _map_over_leading_axis(eqn.val, args[0])
-    return PRIMITIVES[eqn.op](*args)
-
-
-def eval_kaxpr(kaxpr: KaxPR, x: ArrayLike) -> Any:
-    env: dict[str, Any] = {kaxpr.in_var: np.asarray(x, float)}
-    for eqn in kaxpr.eqns:
-        env[eqn.out] = _apply(eqn, [env[v] for v in eqn.inputs])
-    return env[kaxpr.out_var]
-
-
 def inline_kaxpr(kaxpr: KaxPR, x_tracer: Tracer) -> dict[str, Tracer]:
     tape = x_tracer.tape
     env: dict[str, Tracer] = {kaxpr.in_var: x_tracer}
@@ -206,15 +184,6 @@ def inline_kaxpr(kaxpr: KaxPR, x_tracer: Tracer) -> dict[str, Tracer]:
             in_vars = [env[v].var for v in eqn.inputs]
             env[eqn.out] = Tracer(tape.push(eqn.op, *in_vars, val=eqn.val), tape)
     return env
-
-
-def make_callable(kaxpr: KaxPR) -> Callable[[Any], Any]:
-    def call(x: Any) -> Any:
-        if isinstance(x, Tracer):
-            return inline_kaxpr(kaxpr, x)[kaxpr.out_var]
-        return eval_kaxpr(kaxpr, x)
-
-    return call
 
 
 def _format_lines(kaxpr: KaxPR, depth: int) -> list[str]:

@@ -1,7 +1,8 @@
 from collections.abc import Callable
 from typing import Any
 
-from kax._src.core import KaxPR, Tracer, inline_kaxpr, make_callable, trace
+from kax._src.core import KaxPR, Tracer, inline_kaxpr, trace
+from kax._src.interpreter import make_callable
 from kax._src.manifolds import MANIFOLDS, project_tangent
 
 

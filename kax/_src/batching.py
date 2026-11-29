@@ -3,7 +3,8 @@ from typing import Any
 
 import numpy as np
 
-from kax._src.core import Eqn, KaxPR, Tracer, make_callable, trace
+from kax._src.core import Eqn, KaxPR, Tracer, trace
+from kax._src.interpreter import make_callable
 
 
 def vmap_kaxpr(kaxpr: KaxPR) -> KaxPR:
