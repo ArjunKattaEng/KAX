@@ -1,6 +1,7 @@
 from dataclasses import dataclass
 import numpy as np
 
+
 @dataclass(frozen=True)
 class Eqn:
     op: str
@@ -13,7 +14,6 @@ class KaxPR:
     in_var: str
     eqns: tuple
     out_var: str
-
 
 class Tape:
     def __init__(self):
@@ -59,6 +59,9 @@ class Tracer:
     sum = lambda self: self._unop("sum")
     sin = lambda self: self._unop("sin")
     cos = lambda self: self._unop("cos")
+    ones_like = lambda self: self._unop("ones_like")
+    zeros_like = lambda self: self._unop("zeros_like")
+    dot = lambda self, other: self._binop("dot", other)
 
 
 PRIMITIVES = {
@@ -69,6 +72,9 @@ PRIMITIVES = {
     "sum": np.sum,
     "sin": np.sin,
     "cos": np.cos,
+    "ones_like": np.ones_like,
+    "zeros_like": np.zeros_like,
+    "dot": np.dot,
 }
 
 VJP_RULES = {
@@ -76,15 +82,17 @@ VJP_RULES = {
     "sub": lambda g, a, b: (g, -g),
     "mul": lambda g, a, b: (g * b, g * a),
     "neg": lambda g, a: (-g,),
-    "sum": lambda g, a: (g * np.ones_like(a),),
-    "sin": lambda g, a: (g * np.cos(a),),
-    "cos": lambda g, a: (-g * np.sin(a),),
+    "sum": lambda g, a: (g * a.ones_like(),),
+    "sin": lambda g, a: (g * a.cos(),),
+    "cos": lambda g, a: (-g * a.sin(),),
+    "ones_like": lambda g, a: (a.zeros_like(),),
+    "zeros_like": lambda g, a: (a.zeros_like(),),
+    "dot": lambda g, a, b: (g * b, g * a),
 }
 
 MANIFOLDS = {
     "euclidean": lambda x, v: v,
-    "sphere": lambda x, v: v - np.dot(v, x) * x,
-    "hyperbolic": lambda x, v: v + (-x * v + np.dot(x[1:], v[1:])) * x,
+    "sphere": lambda x, v: v - v.dot(x) * x,
 }
 
 
@@ -105,30 +113,50 @@ def eval_kaxpr(kaxpr, x):
         else:
             args = [env[v] for v in eqn.inputs]
             env[eqn.out] = PRIMITIVES[eqn.op](*args)
-    return env[kaxpr.out_var], env
+    return env[kaxpr.out_var]
 
 
-def riemannian_grad(fn, manifold="sphere"):
+def inline_kaxpr(kaxpr, x_tracer):
+    tape = x_tracer.tape
+    env = {kaxpr.in_var: x_tracer}
+    for eqn in kaxpr.eqns:
+        if eqn.op == "const":
+            env[eqn.out] = Tracer(tape.push("const", val=eqn.val), tape)
+        else:
+            in_vars = [env[v].var for v in eqn.inputs]
+            env[eqn.out] = Tracer(tape.push(eqn.op, *in_vars), tape)
+    return env
+
+
+def grad_kaxpr(kaxpr, manifold="euclidean"):
     if manifold not in MANIFOLDS:
         raise ValueError(f"Unknown manifold: {manifold}")
 
-    kaxpr = trace(fn)
-    project = MANIFOLDS[manifold]
+    def grad_program(x_tracer):
+        env = inline_kaxpr(kaxpr, x_tracer)
+        grads = {kaxpr.out_var: x_tracer._lift(1.0)}
 
-    def grad_fn(x):
-        x = np.asarray(x, float)
-        _, env = eval_kaxpr(kaxpr, x)
-
-        grads = {kaxpr.out_var: 1.0}
         for eqn in reversed(kaxpr.eqns):
             if eqn.op == "const" or eqn.out not in grads:
                 continue
             g = grads[eqn.out]
             args = [env[v] for v in eqn.inputs]
             for var, d_in in zip(eqn.inputs, VJP_RULES[eqn.op](g, *args)):
-                grads[var] = grads.get(var, 0.0) + d_in
+                grads[var] = grads[var] + d_in if var in grads else d_in
 
-        euc_grad = grads.get(kaxpr.in_var, np.zeros_like(x))
-        return project(x, euc_grad)
+        euc_grad = grads.get(kaxpr.in_var, x_tracer.zeros_like())
+        return MANIFOLDS[manifold](x_tracer, euc_grad)
 
-    return grad_fn
+    return trace(grad_program)
+
+
+def riemannian_grad(fn, manifold="sphere"):
+    fwd_ir = trace(fn)
+    bwd_ir = grad_kaxpr(fwd_ir, manifold=manifold)
+
+    def wrapped(x):
+        if isinstance(x, Tracer):
+            return inline_kaxpr(bwd_ir, x)[bwd_ir.out_var]
+        return eval_kaxpr(bwd_ir, x)
+
+    return wrapped
