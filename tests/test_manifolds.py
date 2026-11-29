@@ -1,7 +1,7 @@
 import numpy as np
 
 from kax import riemannian_grad
-from kax.manifolds import project_tangent
+from kax.manifolds import project_tangent, retract
 
 
 def random_rotation(rng):
@@ -46,6 +46,35 @@ def test_hyperbolic_gradient_scales_by_inverse_metric():
     conformal = 1.0 - np.dot(x, x)
     expected = conformal * conformal * 0.25 * target
     assert np.allclose(grad_fn(x), expected)
+
+
+def test_sphere_retraction_stays_on_sphere():
+    rng = np.random.default_rng(3)
+    x = np.array([0.0, 0.6, 0.8])
+    tangent = project_tangent("sphere", x, rng.normal(size=3))
+    assert np.isclose(np.linalg.norm(retract("sphere", x, tangent)), 1.0)
+
+
+def test_so3_retraction_stays_in_rotation_group():
+    rng = np.random.default_rng(4)
+    rotation = random_rotation(rng)
+    tangent = project_tangent("so3", rotation, rng.normal(size=(3, 3)))
+    moved = retract("so3", rotation, 0.1 * tangent)
+    assert np.allclose(moved @ moved.T, np.eye(3), atol=1e-10)
+    assert np.isclose(np.linalg.det(moved), 1.0)
+
+
+def test_hyperbolic_retraction_stays_inside_ball():
+    x = np.array([0.3, -0.2])
+    tangent = np.array([2.0, 1.5])
+    moved = retract("hyperbolic", x, tangent)
+    assert np.dot(moved, moved) < 1.0
+
+
+def test_zero_tangent_retraction_is_identity():
+    x = np.array([0.3, -0.2])
+    for manifold in ["euclidean", "hyperbolic"]:
+        assert np.allclose(retract(manifold, x, np.zeros(2)), x)
 
 
 def test_euclidean_projection_is_identity():
