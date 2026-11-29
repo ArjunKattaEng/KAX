@@ -71,7 +71,7 @@ mass. `kax.experimental.dynamics` builds on it with canonical multisets,
 binding affinity, seam formation and catalytic cleavage. The optimizer uses
 seam normal forms as the hash key for common subexpressions.
 
-## Known limits in 0.1
+## Known limits
 
 - `vmap` maps over the leading axis one example at a time. It is correct but
   not yet vectorized.
