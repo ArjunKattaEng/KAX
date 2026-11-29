@@ -30,6 +30,8 @@ def grad_kaxpr(kaxpr, manifold="euclidean"):
         for eqn in reversed(kaxpr.eqns):
             if eqn.op == "const" or eqn.out not in grads:
                 continue
+            if eqn.op not in VJP_RULES:
+                raise NotImplementedError(f"no VJP rule for primitive {eqn.op!r}")
             g = grads[eqn.out]
             args = [env[v] for v in eqn.inputs]
             for var, d_in in zip(eqn.inputs, VJP_RULES[eqn.op](g, *args)):

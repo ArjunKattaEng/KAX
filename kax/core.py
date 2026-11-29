@@ -144,9 +144,18 @@ def trace(fn):
     return KaxPR(in_var, tuple(tape.eqns), out.var)
 
 
+def _map_over_leading_axis(body, batch):
+    batch = np.asarray(batch, float)
+    if batch.ndim == 0 or batch.shape[0] == 0:
+        raise ValueError("vmap requires a non-empty leading batch axis")
+    return np.stack([eval_kaxpr(body, example) for example in batch])
+
+
 def _apply(eqn, args):
     if eqn.op == "const":
         return eqn.val
+    if eqn.op == "vmap":
+        return _map_over_leading_axis(eqn.val, args[0])
     return PRIMITIVES[eqn.op](*args)
 
 
