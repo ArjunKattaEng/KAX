@@ -30,6 +30,20 @@ def test_vmap_of_riemannian_gradient_matches_loop():
     assert np.allclose(vmap(grad_fn)(batch), expected)
 
 
+def test_in_axis_batches_over_requested_axis():
+    batch = np.arange(12.0).reshape(3, 4)
+    batched = vmap(lambda x: x.sin(), in_axis=1)
+    assert np.allclose(batched(batch), np.sin(batch.T))
+
+
+def test_in_axis_rejects_tracer_inputs():
+    try:
+        riemannian_grad(lambda x: vmap(lambda y: y.sin(), in_axis=1)(x), manifold="euclidean")
+    except TypeError:
+        return
+    raise AssertionError("expected TypeError")
+
+
 def test_vmap_lowers_to_single_primitive():
     ir = vmap_kaxpr(trace(lambda x: x.sin()))
     assert [eqn.op for eqn in ir.eqns] == ["vmap"]
