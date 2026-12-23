@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Immutable SSA IR with `trace`, `eval_kaxpr`, `KaxPR` and `format_kaxpr`.
+- Immutable SSA IR with trace, eval_kaxpr, KaxPR and format_kaxpr.
 - Reverse mode: `grad`, `grad_kaxpr` and `riemannian_grad`, composable with
   itself for higher-order derivatives.
 - Primitives: `+ - * /`, integer powers, `neg`, `sum`, `sin`, `cos`, `exp`,
@@ -20,3 +20,8 @@
   modules, with hash-consed terms.
 - Runnable examples in `examples/`, covered by the test suite.
 - Style rules enforced by `tests/test_style.py`.
+
+
+TODO:
+- Add optimizations to the library
+- 
